@@ -6,7 +6,11 @@
 
 ## ติดตั้งบน Cloudflare ด้วยคำสั่งเดียว
 
-ต้องมีบัญชี Cloudflare ที่สร้าง Worker, D1 และ R2 ได้ คัดลอกคำสั่งตามระบบของคุณ สคริปต์จะพาเข้าสู่ Cloudflare ให้เลือกบัญชีและยืนยันก่อนสร้างทรัพยากร จากนั้นจะแสดง URL และรหัสผ่านผู้ดูแลครั้งแรก
+**ติดตั้งได้เลยโดยไม่ต้อง Fork หรือมีบัญชี GitHub** ใช้เพียงบัญชี Cloudflare ที่สร้าง Worker, D1 และ R2 ได้
+
+1. วางคำสั่งด้านล่างตามระบบของคุณ ระบบจะดาวน์โหลด ClearSlip ให้เอง
+2. เข้าสู่ระบบ Cloudflare เลือกบัญชี กรอกอีเมลผู้ดูแล ClearSlip แล้วพิมพ์ `y` เพื่อยืนยัน
+3. เปิด URL ที่แสดง แล้วเข้าสู่ระบบด้วยอีเมลและรหัสผ่านผู้ดูแลที่ตัวติดตั้งสร้างให้ เก็บรหัสผ่านไว้ก่อนปิดหน้าต่าง
 
 **macOS 13.5 ขึ้นไป · เปิด Terminal**
 
@@ -49,16 +53,14 @@
 
 หน้าเว็บใช้ React, TypeScript และ Vite ส่วน API ใช้ Hono บน Cloudflare Workers ข้อมูลใบเบิกเก็บใน D1 และไฟล์แนบเก็บใน R2 ส่วน OCR ใช้ Workers AI เมื่อเปิดใช้งาน
 
-## Fork และทดลองบนเครื่อง
+## ทดลองหรือพัฒนาบนเครื่อง
 
-ต้องมีบัญชี GitHub, Git และ Node.js 22 ขึ้นไป โหมดนี้ใช้ฐานข้อมูลและพื้นที่ไฟล์จำลองในเครื่อง และไม่ต้องมีบัญชี Cloudflare
+โหมดนี้ใช้ Node.js 22 ขึ้นไป พร้อมฐานข้อมูลและพื้นที่เก็บไฟล์จำลองในเครื่อง
 
-1. เปิดหน้า [ClearSlip บน GitHub](https://github.com/itchampclub/ClearSlip) แล้วกด **Fork → Create fork**
-2. แทน `YOUR_GITHUB_USERNAME` ด้วยชื่อผู้ใช้ของคุณ จากนั้นรันคำสั่ง
+1. ดาวน์โหลดซอร์สจาก [Code → Download ZIP](https://github.com/itchampclub/ClearSlip/archive/refs/heads/main.zip) แล้วแตกไฟล์ หรือใช้ Git เพื่อดาวน์โหลดด้วยคำสั่ง `git clone https://github.com/itchampclub/ClearSlip.git`
+2. เปิด Terminal หรือ PowerShell ในโฟลเดอร์ที่มี `package.json` แล้วรันคำสั่ง
 
    ```sh
-   git clone https://github.com/YOUR_GITHUB_USERNAME/ClearSlip.git
-   cd ClearSlip
    npm ci
    npm run db:migrate:local
    cp .dev.vars.example .dev.vars
@@ -70,6 +72,8 @@
 4. ลองส่งใบเบิกด้วยบัญชี **พนักงาน** สลับเป็น **หัวหน้างาน** เพื่ออนุมัติ แล้วใช้บัญชี **ฝ่ายบัญชี** เพื่อตั้งรอจ่ายและบันทึกการจ่าย ใช้ข้อมูลสมมติในการทดสอบ
 
 หากแก้หน้าเว็บและต้องการรีโหลดอัตโนมัติ ให้เปิด `npm run dev` เพิ่มอีกเทอร์มินัล โดยให้ Worker ทำงานบนพอร์ต 8787 จากนั้นเปิด [http://localhost:5173](http://localhost:5173) ใช้ `npm run typecheck` เพื่อตรวจ TypeScript
+
+ถ้าต้องการเก็บโค้ดที่แก้ไว้ในบัญชี GitHub ของคุณเอง ให้กด **Fork → Create fork** บนหน้าโปรเจกต์ แล้ว clone จาก URL ของ Fork ของคุณ
 
 ## โครงสร้างและข้อมูล
 
