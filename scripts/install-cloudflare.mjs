@@ -10,9 +10,28 @@ import { createInterface } from 'node:readline/promises';
 import { setTimeout as pause } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { hashPassword } from '../worker/security.ts';
+import { buildDemoSeed, sampleAccounts } from '../worker/seed.ts';
 
 const source = fileURLToPath(new URL('../', import.meta.url));
-const project = resolve(process.env.CLEARSLIP_INSTALL_DIR || join(homedir(), 'ClearSlip-Cloudflare'));
+const modePrompt = createInterface({ input: process.stdin, output: process.stdout });
+let selection;
+try {
+  console.log('1. Demo — ข้อมูลสมมติและบัญชีตัวอย่างสำหรับลองครบทุกขั้นตอน');
+  console.log('2. Production — เริ่มด้วยบัญชีผู้ดูแลและฐานข้อมูลใบเบิกเปล่า');
+  selection = (await modePrompt.question('เลือกโหมด [2]: ')).trim() || '2';
+} catch {
+  process.exit(1);
+} finally {
+  modePrompt.close();
+}
+
+if (!['1', '2'].includes(selection)) {
+  console.error('เลือก 1 สำหรับ Demo หรือ 2 สำหรับ Production');
+  process.exit(1);
+}
+const mode = selection === '1' ? 'demo' : 'production';
+const preset = mode === 'demo' ? 'ClearSlip-Cloudflare-Demo' : 'ClearSlip-Cloudflare';
+const project = resolve(process.env.CLEARSLIP_INSTALL_DIR || join(homedir(), preset));
 const statePath = join(project, '.clearslip-install.json');
 const lockPath = join(project, '.clearslip-install.lock');
 const configName = 'wrangler.install.jsonc';
@@ -23,6 +42,7 @@ const dbPattern = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 const emailPattern = /^(?!\.)(?!.*\.\.)[a-z0-9_'+.-]*[a-z0-9_+-]@(?:[a-z0-9][a-z0-9-]*\.)+[a-z]{2,}$/i;
 const state = existsSync(statePath) ? JSON.parse(readFileSync(statePath, 'utf8')) : {
   worker: 'clearslip-' + randomBytes(6).toString('hex'),
+  mode,
 };
 
 function validUrl(url) {
@@ -75,19 +95,24 @@ function findDatabase(name) {
   return JSON.parse(wrangler(['d1', 'list', '--json']).stdout).find((db) => db.name === name);
 }
 
-async function selectAccount(bucket, database) {
-  let info = wrangler(['whoami', '--json'], { allowFailure: true });
-  if (info.status !== 0) {
-    console.log('เข้าสู่ระบบ Cloudflare ในเบราว์เซอร์ แล้วกลับมาที่หน้าต่างนี้');
-    wrangler(['login'], { interactive: true });
-    info = wrangler(['whoami', '--json']);
+function cloudflareIdentity() {
+  const result = wrangler(['whoami', '--json'], { allowFailure: true });
+  let identity = result.status === 0 ? JSON.parse(result.stdout) : undefined;
+  if (!identity || (state.account && !identity.accounts?.some(({ id }) => id === state.account))) {
+    console.log('Wrangler จะแสดงลิงก์และรหัสยืนยัน เปิดลิงก์เพื่ออนุญาตใน Cloudflare แล้วกลับมาที่นี่');
+    wrangler(['login', '--device'], { interactive: true });
+    identity = JSON.parse(wrangler(['whoami', '--json']).stdout);
   }
-
-  const { accounts, email } = JSON.parse(info.stdout);
-  if (!Array.isArray(accounts) || accounts.length === 0) {
+  if (!Array.isArray(identity.accounts) || identity.accounts.length === 0) {
     throw new Error('ไม่พบบัญชี Cloudflare ที่ใช้ติดตั้งได้');
   }
+  if (state.account && !identity.accounts.some(({ id }) => id === state.account)) {
+    throw new Error('บัญชี Cloudflare ที่ล็อกอินไม่มีสิทธิ์เข้าถึงทรัพยากรที่เลือกไว้ครั้งก่อน');
+  }
+  return identity;
+}
 
+async function selectAccount(bucket, database, { accounts, email }) {
   const prompt = createInterface({ input: process.stdin, output: process.stdout });
   try {
     accounts.forEach((account, index) => console.log(`  ${index + 1}. ${account.name}`));
@@ -98,8 +123,11 @@ async function selectAccount(bucket, database) {
     const entered = await prompt.question(`อีเมลผู้ดูแล ClearSlip${defaultEmail ? ` [${defaultEmail}]` : ''}: `);
     const adminEmail = (entered.trim() || defaultEmail).toLowerCase();
     if (adminEmail.length > 150 || !emailPattern.test(adminEmail)) throw new Error('รูปแบบอีเมลไม่ถูกต้อง');
+    if (mode === 'demo' && new Set(Object.values(sampleAccounts(adminEmail))).size !== 5) {
+      throw new Error('อีเมลผู้ดูแลซ้ำกับบัญชีตัวอย่าง กรุณาใช้อีเมลอื่น');
+    }
 
-    console.log(`\nบัญชี Cloudflare: ${account.name}\nWorker: ${state.worker}\nD1: ${database}\nR2: ${bucket}\nผู้ดูแล: ${adminEmail}`);
+    console.log(`\nโหมด: ${mode}\nบัญชี Cloudflare: ${account.name}\nWorker: ${state.worker}\nD1: ${database}\nR2: ${bucket}\nผู้ดูแล: ${adminEmail}`);
     console.log('ระบบจะเปิดเว็บบน workers.dev และปิด OCR ค่าใช้จ่ายขึ้นกับโควตาบัญชี R2 อาจต้องเปิดใช้งานในแดชบอร์ด');
     const answer = await prompt.question('พิมพ์ y เพื่อติดตั้งในบัญชีนี้: ');
     if (answer.trim().toLowerCase() !== 'y') return false;
@@ -158,42 +186,76 @@ function provision(database, bucket) {
   }
 }
 
-function queryUsers(config) {
-  const result = wrangler(['d1', 'execute', 'DB', '--remote', '--json',
-    '--command', 'SELECT email, role FROM users LIMIT 2', ...config]);
+function queryDatabase(config, sql) {
+  const result = wrangler(['d1', 'execute', 'DB', '--remote', '--json', '--command', sql, ...config]);
   return JSON.parse(result.stdout)[0].results;
 }
 
-async function createAdmin(config) {
-  const existing = queryUsers(config);
+function sqlLiteral(value) {
+  if (value === null) return 'NULL';
+  if (typeof value === 'number' && Number.isFinite(value)) return String(value);
+  if (typeof value === 'string') return "'" + value.replaceAll("'", "''") + "'";
+  throw new Error('ข้อมูลสำหรับสร้างฐานข้อมูลไม่ถูกต้อง');
+}
+
+const seedSql = {
+  prepare(sql) {
+    return {
+      bind(...values) {
+        const parts = sql.split('?');
+        if (values.length !== parts.length - 1) throw new Error('จำนวนพารามิเตอร์ข้อมูลตัวอย่างไม่ตรงกับคำสั่ง');
+        return parts[0] + values.map((value, index) => sqlLiteral(value) + parts[index + 1]).join('');
+      },
+    };
+  },
+};
+
+async function initializeDatabase(config) {
+  const accounts = mode === 'demo' ? sampleAccounts(state.email) : { admin: state.email };
+  const expected = Object.fromEntries(Object.entries(accounts).map(([role, email]) =>
+    [email, role === 'employee2' ? 'employee' : role]));
+  const readUsers = () => queryDatabase(config, 'SELECT email, role FROM users LIMIT 6');
+  const matches = (users) => users.length === Object.keys(expected).length &&
+    users.every(({ email, role }) => expected[email] === role);
+  const hasSamples = () => mode === 'production' ||
+    queryDatabase(config, "SELECT COUNT(*) AS count FROM expense_claims WHERE id GLOB 'clm_seed_*'")[0].count > 0;
+
+  const existing = readUsers();
   if (existing.length > 0) {
-    if (existing.length !== 1 || existing[0].email !== state.email || existing[0].role !== 'admin') {
-      throw new Error('ฐานข้อมูลมีบัญชีจากการตั้งค่าอื่น จึงหยุดเพื่อเก็บข้อมูลเดิม');
+    if (!matches(existing) || !hasSamples()) {
+      throw new Error('ข้อมูลใน D1 ไม่ตรงกับโหมดที่เลือก จึงหยุดเพื่อเก็บข้อมูลเดิม');
     }
-    console.log('พบบัญชีผู้ดูแลที่สร้างไว้แล้ว ใช้รหัสผ่านจากครั้งก่อน');
+    console.log('พบบัญชีที่สร้างไว้แล้ว ใช้รหัสผ่านจากครั้งก่อน');
     return undefined;
   }
-  const password = randomBytes(24).toString('base64url');
-  const { hash, salt } = await hashPassword(password);
-  const temp = mkdtempSync(join(tmpdir(), 'clearslip-admin-'));
-  try {
-    const file = join(temp, 'admin.sql');
-    const escapedEmail = state.email.replaceAll("'", "''");
-    writeFileSync(file, `INSERT INTO users
-      (id, employee_code, email, name, department, position, role, password_hash, password_salt)
-      SELECT 'usr_admin', 'ADMIN-001', '${escapedEmail}', 'ผู้ดูแลระบบ', '', '', 'admin', '${hash}', '${salt}'
-      WHERE NOT EXISTS (SELECT 1 FROM users);\n`, { mode: 0o600, flag: 'wx' });
 
-    console.log(`\nบันทึกรหัสผ่านผู้ดูแลนี้ไว้ในที่ปลอดภัย ระบบจะแสดงครั้งเดียว\n${state.email}\n${password}\n`);
+  const passwords = Object.fromEntries(Object.keys(accounts).map((role) =>
+    [role, randomBytes(24).toString('base64url')]));
+  let statements;
+  if (mode === 'demo') {
+    statements = await buildDemoSeed(seedSql, { accounts, passwords });
+  } else {
+    const { hash, salt } = await hashPassword(passwords.admin);
+    statements = [seedSql.prepare(`INSERT INTO users
+      (id, employee_code, email, name, department, position, role, password_hash, password_salt)
+      SELECT 'usr_admin', 'ADMIN-001', ?, 'ผู้ดูแลระบบ', '', '', 'admin', ?, ?
+      WHERE NOT EXISTS (SELECT 1 FROM users)`).bind(state.email, hash, salt)];
+  }
+
+  const temp = mkdtempSync(join(tmpdir(), 'clearslip-initialize-'));
+  try {
+    const file = join(temp, 'setup.sql');
+    writeFileSync(file, statements.join(';\n') + ';\n', { mode: 0o600, flag: 'wx' });
+    console.log('\nเก็บรหัสผ่านชุดนี้ไว้ในที่ปลอดภัย ตัวติดตั้งจะแสดงครั้งเดียว');
+    for (const [role, email] of Object.entries(accounts)) {
+      console.log(`  ${role}: ${email} / ${passwords[role]}`);
+    }
     wrangler(['d1', 'execute', 'DB', '--remote', '--json', '--file', file, ...config]);
   } finally {
     rmSync(temp, { recursive: true, force: true });
   }
-  const users = queryUsers(config);
-  if (users.length !== 1 || users[0].email !== state.email || users[0].role !== 'admin') {
-    throw new Error('ตรวจสอบบัญชีผู้ดูแลหลังสร้างไม่สำเร็จ');
-  }
-  return password;
+  if (!matches(readUsers()) || !hasSamples()) throw new Error('ตรวจสอบข้อมูลที่สร้างใน D1 ไม่สำเร็จ');
+  return passwords.admin;
 }
 
 async function verifyDeployment(url, password) {
@@ -238,7 +300,8 @@ async function main() {
     console.log('กำลังติดตั้ง dependencies...');
     npm(['ci', '--no-fund']);
   }
-  if (!state.account && !(await selectAccount(bucket, database))) {
+  const identity = cloudflareIdentity();
+  if (!state.account && !(await selectAccount(bucket, database, identity))) {
     console.log('ยกเลิกแล้ว ยังไม่ได้สร้างทรัพยากร Cloudflare');
     return;
   }
@@ -249,7 +312,7 @@ async function main() {
   const config = ['--config', configName];
   console.log('กำลังสร้างตาราง D1...');
   wrangler(['d1', 'migrations', 'apply', 'DB', '--remote', ...config]);
-  const password = await createAdmin(config);
+  const password = await initializeDatabase(config);
 
   console.log('กำลัง deploy ClearSlip...');
   const deployment = wrangler(['deploy', ...config]);
@@ -261,12 +324,13 @@ async function main() {
   await verifyDeployment(url, password);
   state.url = url;
   saveState();
-  console.log(`\nติดตั้งสำเร็จ: ${url}\nบัญชีผู้ดูแล: ${state.email}\nโฟลเดอร์: ${project}`);
+  console.log(`\nติดตั้งสำเร็จ: ${url}\nโหมด: ${mode}\nบัญชีผู้ดูแล: ${state.email}\nโฟลเดอร์: ${project}`);
 }
 
 let lock;
 try {
-  if (!/^clearslip-[0-9a-f]{12}$/.test(state.worker) ||
+  if ((state.mode ?? 'production') !== mode ||
+      !/^clearslip-[0-9a-f]{12}$/.test(state.worker) ||
       (state.account && (!accountPattern.test(state.account) || !emailPattern.test(state.email ?? ''))) ||
       (state.url && (!state.account || !validUrl(state.url)))) {
     throw new Error('ข้อมูลการติดตั้งที่บันทึกไว้ไม่ถูกต้อง');

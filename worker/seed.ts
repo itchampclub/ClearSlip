@@ -1,4 +1,4 @@
-import { hashPassword } from './security';
+import { hashPassword } from './security.ts';
 
 let seededInIsolate = false;
 
@@ -10,17 +10,42 @@ export async function ensureSeeded(db: D1Database): Promise<void> {
     return;
   }
 
-  // Create demo users with real PBKDF2-SHA256 hashes (password: demo-clearslip)
-  const demoPass = 'demo-clearslip';
-  const [pEmp, pEmp2, pMgr, pAcc, pAdmin] = await Promise.all([
-    hashPassword(demoPass),
-    hashPassword(demoPass),
-    hashPassword(demoPass),
-    hashPassword(demoPass),
-    hashPassword(demoPass),
-  ]);
+  const password = 'demo-clearslip';
+  await db.batch(await buildDemoSeed(db, {
+    accounts: sampleAccounts(),
+    passwords: { admin: password, manager: password, accounting: password, employee: password, employee2: password },
+  }));
+  seededInIsolate = true;
+}
 
-  const stmts: D1PreparedStatement[] = [
+export function sampleAccounts(adminEmail = 'admin@example.com') {
+  return {
+    admin: adminEmail,
+    manager: 'mgr@example.com',
+    accounting: 'acc@example.com',
+    employee: 'emp@example.com',
+    employee2: 'emp2@example.com',
+  };
+}
+
+type SampleAccounts = ReturnType<typeof sampleAccounts>;
+type SeedValue = string | number | null;
+type SeedWriter<T> = { prepare(sql: string): { bind(...values: SeedValue[]): T } };
+
+export async function buildDemoSeed<T>(
+  db: SeedWriter<T>,
+  { accounts, passwords }: { accounts: SampleAccounts; passwords: SampleAccounts }
+): Promise<T[]> {
+  const [admin, manager, accounting, employee, employee2] = await Promise.all([
+    hashPassword(passwords.admin),
+    hashPassword(passwords.manager),
+    hashPassword(passwords.accounting),
+    hashPassword(passwords.employee),
+    hashPassword(passwords.employee2),
+  ]);
+  const hashes = { admin, manager, accounting, employee, employee2 };
+
+  const stmts: T[] = [
     db
       .prepare(
         `INSERT OR IGNORE INTO users
@@ -30,7 +55,7 @@ export async function ensureSeeded(db: D1Database): Promise<void> {
       .bind(
         'usr_admin',
         'EMP-001',
-        'admin@example.com',
+        accounts.admin,
         'ผู้ดูแลระบบตัวอย่าง',
         'ฝ่ายปฏิบัติการและระบบ',
         'ผู้ดูแลระบบและผู้อำนวยการฝ่าย',
@@ -39,8 +64,8 @@ export async function ensureSeeded(db: D1Database): Promise<void> {
         'ธนาคารกสิกรไทย (KBANK)',
         '',
         'ผู้ดูแลระบบตัวอย่าง',
-        pAdmin.hash,
-        pAdmin.salt
+        hashes.admin.hash,
+        hashes.admin.salt
       ),
     db
       .prepare(
@@ -51,7 +76,7 @@ export async function ensureSeeded(db: D1Database): Promise<void> {
       .bind(
         'usr_mgr',
         'EMP-012',
-        'mgr@example.com',
+        accounts.manager,
         'หัวหน้างานตัวอย่าง',
         'ฝ่ายพัฒนาธุรกิจ',
         'ผู้จัดการฝ่ายพัฒนาธุรกิจ',
@@ -60,8 +85,8 @@ export async function ensureSeeded(db: D1Database): Promise<void> {
         'ธนาคารไทยพาณิชย์ (SCB)',
         '',
         'หัวหน้างานตัวอย่าง',
-        pMgr.hash,
-        pMgr.salt
+        hashes.manager.hash,
+        hashes.manager.salt
       ),
     db
       .prepare(
@@ -72,7 +97,7 @@ export async function ensureSeeded(db: D1Database): Promise<void> {
       .bind(
         'usr_acc',
         'EMP-019',
-        'acc@example.com',
+        accounts.accounting,
         'เจ้าหน้าที่บัญชีตัวอย่าง',
         'ฝ่ายบัญชีและการเงิน',
         'นักบัญชีอาวุโส',
@@ -81,8 +106,8 @@ export async function ensureSeeded(db: D1Database): Promise<void> {
         'ธนาคารกรุงเทพ (BBL)',
         '',
         'เจ้าหน้าที่บัญชีตัวอย่าง',
-        pAcc.hash,
-        pAcc.salt
+        hashes.accounting.hash,
+        hashes.accounting.salt
       ),
     db
       .prepare(
@@ -93,7 +118,7 @@ export async function ensureSeeded(db: D1Database): Promise<void> {
       .bind(
         'usr_emp',
         'EMP-045',
-        'emp@example.com',
+        accounts.employee,
         'พนักงานตัวอย่าง 1',
         'ฝ่ายพัฒนาธุรกิจ',
         'เจ้าหน้าที่พัฒนาธุรกิจอาวุโส',
@@ -102,8 +127,8 @@ export async function ensureSeeded(db: D1Database): Promise<void> {
         'ธนาคารกสิกรไทย (KBANK)',
         '',
         'พนักงานตัวอย่าง 1',
-        pEmp.hash,
-        pEmp.salt
+        hashes.employee.hash,
+        hashes.employee.salt
       ),
     db
       .prepare(
@@ -114,7 +139,7 @@ export async function ensureSeeded(db: D1Database): Promise<void> {
       .bind(
         'usr_emp2',
         'EMP-052',
-        'emp2@example.com',
+        accounts.employee2,
         'พนักงานตัวอย่าง 2',
         'ฝ่ายพัฒนาธุรกิจ',
         'วิศวกรฝ่ายขาย',
@@ -123,8 +148,8 @@ export async function ensureSeeded(db: D1Database): Promise<void> {
         'ธนาคารกรุงไทย (KTB)',
         '',
         'พนักงานตัวอย่าง 2',
-        pEmp2.hash,
-        pEmp2.salt
+        hashes.employee2.hash,
+        hashes.employee2.salt
       ),
   ];
 
@@ -466,6 +491,5 @@ export async function ensureSeeded(db: D1Database): Promise<void> {
     }
   }
 
-  await db.batch(stmts);
-  seededInIsolate = true;
+  return stmts;
 }

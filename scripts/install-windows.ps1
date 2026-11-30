@@ -42,7 +42,7 @@ try {
     }
     $env:Path = (Split-Path $nodePath) + ';' + $originalPath
 
-    $tag = 'installer-v1.0.0'
+    $tag = 'installer-v1.1.0'
     Write-Host 'Downloading ClearSlip from GitHub...'
     $sourceZip = Join-Path $tempDir 'clearslip.zip'
     Invoke-WebRequest "https://github.com/itchampclub/ClearSlip/archive/refs/tags/$tag.zip" -UseBasicParsing -OutFile $sourceZip

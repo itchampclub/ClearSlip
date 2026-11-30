@@ -24,7 +24,7 @@ if ! command -v node >/dev/null || ! command -v npm >/dev/null ||
   export PATH="$temp_dir/${archive%.tar.gz}/bin:$PATH"
 fi
 
-tag='installer-v1.0.0'
+tag='installer-v1.1.0'
 echo 'Downloading ClearSlip from GitHub...'
 curl -fsSL "https://github.com/itchampclub/ClearSlip/archive/refs/tags/$tag.tar.gz" -o "$temp_dir/clearslip.tar.gz"
 tar -xzf "$temp_dir/clearslip.tar.gz" -C "$temp_dir"

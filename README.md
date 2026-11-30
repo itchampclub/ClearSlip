@@ -9,19 +9,20 @@
 **ติดตั้งได้เลยโดยไม่ต้อง Fork หรือมีบัญชี GitHub** ใช้เพียงบัญชี Cloudflare ที่สร้าง Worker, D1 และ R2 ได้
 
 1. วางคำสั่งด้านล่างตามระบบของคุณ ระบบจะดาวน์โหลด ClearSlip ให้เอง
-2. เข้าสู่ระบบ Cloudflare เลือกบัญชี กรอกอีเมลผู้ดูแล ClearSlip แล้วพิมพ์ `y` เพื่อยืนยัน
-3. เปิด URL ที่แสดง แล้วเข้าสู่ระบบด้วยอีเมลและรหัสผ่านผู้ดูแลที่ตัวติดตั้งสร้างให้ เก็บรหัสผ่านไว้ก่อนปิดหน้าต่าง
+2. เลือก `1` สำหรับ **Demo** ที่มีบัญชีและใบเบิกสมมติให้ลองทุกขั้นตอน หรือ `2` สำหรับ **Production** ที่เริ่มด้วยผู้ดูแลหนึ่งบัญชีและไม่มีใบเบิก
+3. ถ้ายังไม่ได้เชื่อมต่อ ให้เปิดลิงก์ที่ Terminal หรือ PowerShell แสดง แล้วอนุญาต Wrangler บน Cloudflare จากนั้นเลือกบัญชี กรอกอีเมลผู้ดูแล และพิมพ์ `y`
+4. เปิด URL ที่แสดง แล้วเข้าสู่ระบบด้วยบัญชีที่ตัวติดตั้งสร้างให้ เก็บรหัสผ่านที่แสดงไว้ก่อนปิดหน้าต่าง
 
 **macOS 13.5 ขึ้นไป · เปิด Terminal**
 
 ```bash
-/bin/bash -c 'set -e; f=$(mktemp); cleanup(){ rm -f -- "$f"; }; trap cleanup EXIT; curl -fsSL https://raw.githubusercontent.com/itchampclub/ClearSlip/installer-v1.0.0/scripts/install-macos.sh -o "$f"; /bin/bash "$f"'
+/bin/bash -c 'set -e; f=$(mktemp); cleanup(){ rm -f -- "$f"; }; trap cleanup EXIT; curl -fsSL https://raw.githubusercontent.com/itchampclub/ClearSlip/installer-v1.1.0/scripts/install-macos.sh -o "$f"; /bin/bash "$f"'
 ```
 
 **Windows 10/11 64 บิต · เปิด PowerShell**
 
 ```powershell
-& ([scriptblock]::Create((Invoke-WebRequest -UseBasicParsing 'https://raw.githubusercontent.com/itchampclub/ClearSlip/installer-v1.0.0/scripts/install-windows.ps1').Content))
+& ([scriptblock]::Create((Invoke-WebRequest -UseBasicParsing 'https://raw.githubusercontent.com/itchampclub/ClearSlip/installer-v1.1.0/scripts/install-windows.ps1').Content))
 ```
 
 คำสั่งดาวน์โหลดและรันตัวติดตั้งจาก GitHub หากเครื่องยังไม่มี Node.js ที่รองรับ จะใช้ Node.js แบบพกพาชั่วคราว ไม่ต้องลง Git หรือเปิดเทอร์มินัลด้วยสิทธิ์ผู้ดูแล ดู [วิธีติดตั้งและแก้ปัญหา](docs/deploy.md#ติดตั้งด้วยคำสั่งเดียว) และ [ค่าใช้จ่าย](docs/costs.md) ก่อนยืนยัน
