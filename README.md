@@ -4,6 +4,24 @@
 
 **[ทดลองใช้เดโม ClearSlip](https://clearslip-public-demo.itxcloud.workers.dev/)** · [วิธีติดตั้งบน Cloudflare](docs/deploy.md) · [ค่าใช้จ่ายและข้อจำกัด](docs/costs.md)
 
+## ติดตั้งบน Cloudflare ด้วยคำสั่งเดียว
+
+ต้องมีบัญชี Cloudflare ที่สร้าง Worker, D1 และ R2 ได้ คัดลอกคำสั่งตามระบบของคุณ สคริปต์จะพาเข้าสู่ Cloudflare ให้เลือกบัญชีและยืนยันก่อนสร้างทรัพยากร จากนั้นจะแสดง URL และรหัสผ่านผู้ดูแลครั้งแรก
+
+**macOS 13.5 ขึ้นไป · เปิด Terminal**
+
+```bash
+/bin/bash -c 'set -e; f=$(mktemp); cleanup(){ rm -f -- "$f"; }; trap cleanup EXIT; curl -fsSL https://raw.githubusercontent.com/itchampclub/ClearSlip/installer-v1.0.0/scripts/install-macos.sh -o "$f"; /bin/bash "$f"'
+```
+
+**Windows 10/11 64 บิต · เปิด PowerShell**
+
+```powershell
+& ([scriptblock]::Create((Invoke-WebRequest -UseBasicParsing 'https://raw.githubusercontent.com/itchampclub/ClearSlip/installer-v1.0.0/scripts/install-windows.ps1').Content))
+```
+
+คำสั่งดาวน์โหลดและรันตัวติดตั้งจาก GitHub หากเครื่องยังไม่มี Node.js ที่รองรับ จะใช้ Node.js แบบพกพาชั่วคราว ไม่ต้องลง Git หรือเปิดเทอร์มินัลด้วยสิทธิ์ผู้ดูแล ดู [วิธีติดตั้งและแก้ปัญหา](docs/deploy.md#ติดตั้งด้วยคำสั่งเดียว) และ [ค่าใช้จ่าย](docs/costs.md) ก่อนยืนยัน
+
 ## ทดลองใช้งาน
 
 1. เปิดเดโม เลือกบัญชี **พนักงาน** แล้วกด **เข้าสู่ระบบ** ระบบกรอกรหัสตัวอย่างให้

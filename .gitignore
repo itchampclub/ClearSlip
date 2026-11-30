@@ -8,3 +8,7 @@ dist/
 wrangler.demo.local.jsonc
 *.log
 .DS_Store
+
+.clearslip-install.json*
+.clearslip-install.lock
+wrangler.install.jsonc
